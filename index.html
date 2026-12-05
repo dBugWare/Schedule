@@ -31,6 +31,11 @@
     th.today { background:var(--accent); }
     .msg { color:var(--muted); padding:24px 4px; text-align:center; }
     .hint { color:var(--muted); font-size:.8rem; margin-top:10px; }
+    .login { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; max-width:380px; margin:24px auto; text-align:center; }
+    .login p { margin:0 0 14px; }
+    .login input { width:100%; padding:12px; font-size:1rem; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); margin-bottom:10px; text-align:center; }
+    .login button { width:100%; padding:12px; font-size:1rem; border:0; border-radius:10px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+    .login .err { color:#c0392b; font-size:.85rem; margin-top:10px; min-height:1.2em; }
   </style>
 </head>
 <body>
@@ -41,7 +46,6 @@
 
   <script>
     // ===== SETTINGS =====
-    // Paste your Apps Script web app URL (ends in /exec) here:
     var API_URL = 'https://script.google.com/macros/s/AKfycbxm4ikQ9hu3GZssleoxJa0EDf5K8vL1T7phhsX29gsGj5FlEGHsa207Y97Mwcmpp5i8/exec';
 
     var DATA = null, todayIdx = -1;
@@ -52,7 +56,6 @@
     }
     function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
 
-    // Access key: pass it once as ?k=... in the link, it's remembered after that
     var params = new URLSearchParams(location.search);
     if (params.get('k')) { ls('k', params.get('k')); history.replaceState(null, '', location.pathname); }
     var KEY = ls('k') || '';
@@ -121,29 +124,52 @@
 
     document.getElementById('who').addEventListener('change', render);
 
-    // Show the last good copy instantly, then refresh from the live sheet
-    var cached = null;
-    try { cached = JSON.parse(ls('cache')); } catch (e) {}
-    if (cached && cached.days) { start(cached); document.getElementById('hint').textContent = 'Checking for updates…'; }
+    function showLogin(msg) {
+      document.getElementById('who').hidden = true;
+      document.getElementById('hint').textContent = '';
+      document.getElementById('out').innerHTML =
+        '<div class="login"><p>Enter the access code from your manager to view the schedule.</p>' +
+        '<input id="code" type="password" placeholder="Access code" autocomplete="current-password">' +
+        '<button id="go">View schedule</button><div class="err">' + esc(msg || '') + '</div></div>';
+      var input = document.getElementById('code');
+      function submit() { var c = input.value.trim(); if (!c) return; KEY = c; load(true); }
+      document.getElementById('go').addEventListener('click', submit);
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+      input.focus();
+    }
 
-    fetch(API_URL + (KEY ? '?k=' + encodeURIComponent(KEY) : ''))
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (d.error) throw new Error(d.error);
-        ls('cache', JSON.stringify(d));
-        start(d);
-        document.getElementById('hint').textContent = 'Up to date as of ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-      })
-      .catch(function (err) {
-        if (cached) {
-          document.getElementById('hint').textContent = 'Offline: showing the last saved schedule.';
-        } else {
-          document.getElementById('out').innerHTML = '<div class="msg">' +
-            (String(err.message) === 'unauthorized'
-              ? 'Please use the full schedule link from your manager.'
-              : 'Couldn’t load the schedule. Check your connection and refresh.') + '</div>';
-        }
-      });
+    var cached = null;
+
+    function load(userEntered) {
+      fetch(API_URL + (KEY ? '?k=' + encodeURIComponent(KEY) : ''))
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d.error === 'unauthorized') {
+            // Wrong or changed code: forget it and the saved copy, then ask again
+            KEY = ''; ls('k', ''); ls('cache', ''); cached = null;
+            showLogin(userEntered ? 'That code didn’t work. Please try again.' : '');
+            return;
+          }
+          if (d.error) throw new Error(d.error);
+          ls('k', KEY);
+          ls('cache', JSON.stringify(d));
+          start(d);
+          document.getElementById('hint').textContent = 'Up to date as of ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        })
+        .catch(function () {
+          if (cached) {
+            document.getElementById('hint').textContent = 'Offline: showing the last saved schedule.';
+          } else {
+            document.getElementById('out').innerHTML = '<div class="msg">Couldn’t load the schedule. Check your connection and refresh.</div>';
+          }
+        });
+    }
+
+    if (KEY) {
+      try { cached = JSON.parse(ls('cache')); } catch (e) {}
+      if (cached && cached.days) { start(cached); document.getElementById('hint').textContent = 'Checking for updates…'; }
+    }
+    load(false);
   </script>
 </body>
 </html>
