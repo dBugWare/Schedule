@@ -1,14 +1,18 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <base target="_top">
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Work Schedule</title>
   <style>
     :root { --bg:#f4f6f5; --card:#fff; --ink:#1f2933; --muted:#6b7780; --accent:#00704a; --today:#e6f4ee; --line:#e3e8e6; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#12181b; --card:#1b2327; --ink:#e8eeec; --muted:#93a1a8; --today:#173a2c; --line:#2a353a; }
+    }
     * { box-sizing: border-box; }
-    body { margin:0; padding:16px; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
+    body { margin:0; padding:16px; max-width:900px; margin-inline:auto; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
     h1 { font-size:1.15rem; margin:0 0 12px; line-height:1.3; }
-    select { width:100%; padding:12px; font-size:1rem; border:1px solid #cdd5d2; border-radius:10px; background:#fff; margin-bottom:14px; }
+    select { width:100%; padding:12px; font-size:1rem; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); margin-bottom:14px; }
     .day { display:flex; justify-content:space-between; align-items:center; background:var(--card);
            border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:8px; }
     .day.today { background:var(--today); border-color:var(--accent); }
@@ -23,28 +27,35 @@
     th { background:#1f2933; color:#fff; font-weight:600; }
     th:first-child, td:first-child { text-align:left; position:sticky; left:0; background:var(--card); font-weight:600; }
     th:first-child { background:#1f2933; }
-    td.today, th.today { background:var(--today); }
+    td.today { background:var(--today); }
     th.today { background:var(--accent); }
-    .hint { color:var(--muted); font-size:.8rem; margin-top:8px; }
+    .msg { color:var(--muted); padding:24px 4px; text-align:center; }
+    .hint { color:var(--muted); font-size:.8rem; margin-top:10px; }
   </style>
 </head>
 <body>
-  <h1 id="title"></h1>
-  <select id="who"></select>
-  <div id="out"></div>
-  <div class="hint">Refresh the page to see the latest schedule.</div>
+  <h1 id="title">Work Schedule</h1>
+  <select id="who" hidden></select>
+  <div id="out"><div class="msg">Loading schedule…</div></div>
+  <div class="hint" id="hint"></div>
 
   <script>
-    var DATA = <?!= data ?>;
+    // ===== SETTINGS =====
+    // Paste your Apps Script web app URL (ends in /exec) here:
+    var API_URL = 'https://script.google.com/macros/s/AKfycbxm4ikQ9hu3GZssleoxJa0EDf5K8vL1T7phhsX29gsGj5FlEGHsa207Y97Mwcmpp5i8/exec';
 
+    var DATA = null, todayIdx = -1;
+
+    function ls(k, v) {
+      try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {}
+      return null;
+    }
     function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
 
-    // Figure out which day column is today by reading "(12/13)" from the header
-    var now = new Date(), todayIdx = -1;
-    DATA.days.forEach(function (label, i) {
-      var m = /\((\d{1,2})\/(\d{1,2})\)/.exec(label || '');
-      if (m && +m[1] === now.getMonth() + 1 && +m[2] === now.getDate()) todayIdx = i;
-    });
+    // Access key: pass it once as ?k=... in the link, it's remembered after that
+    var params = new URLSearchParams(location.search);
+    if (params.get('k')) { ls('k', params.get('k')); history.replaceState(null, '', location.pathname); }
+    var KEY = ls('k') || '';
 
     function shiftText(s) {
       var a = (s.start || '').trim(), b = (s.end || '').trim();
@@ -62,13 +73,14 @@
           '<span class="t' + (s.off ? ' off' : '') + '">' + esc(s.main) +
           (s.hrs ? '<div class="h">' + esc(s.hrs) + ' hrs</div>' : '') + '</span></div>';
       });
-      html += '<div class="total">Total: ' + esc(p.total || '0') + ' hrs</div>';
-      return html;
+      return html + '<div class="total">Total: ' + esc(p.total || '0') + ' hrs</div>';
     }
 
     function renderAll() {
       var html = '<div class="wrap"><table><tr><th>Name</th>';
-      DATA.days.forEach(function (d, i) { html += '<th class="' + (i === todayIdx ? 'today' : '') + '">' + esc(d.replace(/\s*\(/, ' (')) + '</th>'; });
+      DATA.days.forEach(function (d, i) {
+        html += '<th class="' + (i === todayIdx ? 'today' : '') + '">' + esc(d.replace(/\s*\(/, ' (')) + '</th>';
+      });
       html += '<th>Total</th></tr>';
       DATA.staff.forEach(function (p) {
         html += '<tr><td>' + esc(p.name) + '</td>';
@@ -82,21 +94,56 @@
     }
 
     function render() {
-      var v = document.getElementById('who').value;
-      var out = document.getElementById('out');
-      try { localStorage.setItem('who', v); } catch (e) {}
-      out.innerHTML = v === '' ? renderAll() : renderPerson(DATA.staff[+v]);
+      var sel = document.getElementById('who');
+      var idx = sel.value;
+      ls('who', idx === '' ? '' : DATA.staff[+idx].name);
+      document.getElementById('out').innerHTML = idx === '' ? renderAll() : renderPerson(DATA.staff[+idx]);
     }
 
-    (function init() {
-      document.getElementById('title').textContent = DATA.title;
+    function start(d) {
+      DATA = d;
+      document.getElementById('title').textContent = d.title || 'Work Schedule';
+      var now = new Date();
+      todayIdx = -1;
+      d.days.forEach(function (label, i) {
+        var m = /\((\d{1,2})\/(\d{1,2})\)/.exec(label || '');
+        if (m && +m[1] === now.getMonth() + 1 && +m[2] === now.getDate()) todayIdx = i;
+      });
       var sel = document.getElementById('who');
       sel.innerHTML = '<option value="">Everyone (full schedule)</option>' +
-        DATA.staff.map(function (p, i) { return '<option value="' + i + '">' + esc(p.name) + '</option>'; }).join('');
-      try { var saved = localStorage.getItem('who'); if (saved !== null && DATA.staff[+saved]) sel.value = saved; } catch (e) {}
-      sel.addEventListener('change', render);
+        d.staff.map(function (p, i) { return '<option value="' + i + '">' + esc(p.name) + '</option>'; }).join('');
+      var saved = ls('who');   // remembered by name, so it survives roster changes
+      var at = d.staff.findIndex(function (p) { return p.name === saved; });
+      sel.value = at >= 0 ? String(at) : '';
+      sel.hidden = false;
       render();
-    })();
+    }
+
+    document.getElementById('who').addEventListener('change', render);
+
+    // Show the last good copy instantly, then refresh from the live sheet
+    var cached = null;
+    try { cached = JSON.parse(ls('cache')); } catch (e) {}
+    if (cached && cached.days) { start(cached); document.getElementById('hint').textContent = 'Checking for updates…'; }
+
+    fetch(API_URL + (KEY ? '?k=' + encodeURIComponent(KEY) : ''))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.error) throw new Error(d.error);
+        ls('cache', JSON.stringify(d));
+        start(d);
+        document.getElementById('hint').textContent = 'Up to date as of ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      })
+      .catch(function (err) {
+        if (cached) {
+          document.getElementById('hint').textContent = 'Offline: showing the last saved schedule.';
+        } else {
+          document.getElementById('out').innerHTML = '<div class="msg">' +
+            (String(err.message) === 'unauthorized'
+              ? 'Please use the full schedule link from your manager.'
+              : 'Couldn’t load the schedule. Check your connection and refresh.') + '</div>';
+        }
+      });
   </script>
 </body>
 </html>
