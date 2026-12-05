@@ -1,8 +1,102 @@
 <!DOCTYPE html>
+<html>
 <head>
-
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    :root { --bg:#f4f6f5; --card:#fff; --ink:#1f2933; --muted:#6b7780; --accent:#00704a; --today:#e6f4ee; --line:#e3e8e6; }
+    * { box-sizing: border-box; }
+    body { margin:0; padding:16px; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
+    h1 { font-size:1.15rem; margin:0 0 12px; line-height:1.3; }
+    select { width:100%; padding:12px; font-size:1rem; border:1px solid #cdd5d2; border-radius:10px; background:#fff; margin-bottom:14px; }
+    .day { display:flex; justify-content:space-between; align-items:center; background:var(--card);
+           border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:8px; }
+    .day.today { background:var(--today); border-color:var(--accent); }
+    .day .d { font-weight:600; }
+    .day .t { text-align:right; }
+    .day .h { color:var(--muted); font-size:.8rem; }
+    .off { color:var(--muted); }
+    .total { text-align:right; font-weight:600; margin:10px 2px 0; }
+    .wrap { overflow-x:auto; border-radius:10px; border:1px solid var(--line); background:var(--card); }
+    table { border-collapse:collapse; width:100%; }
+    th, td { padding:9px 10px; border-bottom:1px solid var(--line); white-space:nowrap; text-align:center; font-size:.9rem; }
+    th { background:#1f2933; color:#fff; font-weight:600; }
+    th:first-child, td:first-child { text-align:left; position:sticky; left:0; background:var(--card); font-weight:600; }
+    th:first-child { background:#1f2933; }
+    td.today, th.today { background:var(--today); }
+    th.today { background:var(--accent); }
+    .hint { color:var(--muted); font-size:.8rem; margin-top:8px; }
+  </style>
 </head>
 <body>
-    <h1>TEST</h1>
+  <h1 id="title"></h1>
+  <select id="who"></select>
+  <div id="out"></div>
+  <div class="hint">Refresh the page to see the latest schedule.</div>
+
+  <script>
+    var DATA = <?!= data ?>;
+
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
+
+    // Figure out which day column is today by reading "(12/13)" from the header
+    var now = new Date(), todayIdx = -1;
+    DATA.days.forEach(function (label, i) {
+      var m = /\((\d{1,2})\/(\d{1,2})\)/.exec(label || '');
+      if (m && +m[1] === now.getMonth() + 1 && +m[2] === now.getDate()) todayIdx = i;
+    });
+
+    function shiftText(s) {
+      var a = (s.start || '').trim(), b = (s.end || '').trim();
+      if (!a && !b) return { main: '—', off: true };
+      if (/^(off|unavail)/i.test(a) || /^(off|unavail)/i.test(b)) return { main: a || b, off: true };
+      return { main: a + ' – ' + b, hrs: s.hrs, off: false };
+    }
+
+    function renderPerson(p) {
+      var html = '';
+      DATA.days.forEach(function (day, i) {
+        var s = shiftText(p.shifts[i]);
+        html += '<div class="day' + (i === todayIdx ? ' today' : '') + '">' +
+          '<span class="d">' + esc(day) + '</span>' +
+          '<span class="t' + (s.off ? ' off' : '') + '">' + esc(s.main) +
+          (s.hrs ? '<div class="h">' + esc(s.hrs) + ' hrs</div>' : '') + '</span></div>';
+      });
+      html += '<div class="total">Total: ' + esc(p.total || '0') + ' hrs</div>';
+      return html;
+    }
+
+    function renderAll() {
+      var html = '<div class="wrap"><table><tr><th>Name</th>';
+      DATA.days.forEach(function (d, i) { html += '<th class="' + (i === todayIdx ? 'today' : '') + '">' + esc(d.replace(/\s*\(/, ' (')) + '</th>'; });
+      html += '<th>Total</th></tr>';
+      DATA.staff.forEach(function (p) {
+        html += '<tr><td>' + esc(p.name) + '</td>';
+        p.shifts.forEach(function (s, i) {
+          var t = shiftText(s);
+          html += '<td class="' + (i === todayIdx ? 'today' : '') + (t.off ? ' off' : '') + '">' + esc(t.main) + '</td>';
+        });
+        html += '<td>' + esc(p.total || '0') + '</td></tr>';
+      });
+      return html + '</table></div>';
+    }
+
+    function render() {
+      var v = document.getElementById('who').value;
+      var out = document.getElementById('out');
+      try { localStorage.setItem('who', v); } catch (e) {}
+      out.innerHTML = v === '' ? renderAll() : renderPerson(DATA.staff[+v]);
+    }
+
+    (function init() {
+      document.getElementById('title').textContent = DATA.title;
+      var sel = document.getElementById('who');
+      sel.innerHTML = '<option value="">Everyone (full schedule)</option>' +
+        DATA.staff.map(function (p, i) { return '<option value="' + i + '">' + esc(p.name) + '</option>'; }).join('');
+      try { var saved = localStorage.getItem('who'); if (saved !== null && DATA.staff[+saved]) sel.value = saved; } catch (e) {}
+      sel.addEventListener('change', render);
+      render();
+    })();
+  </script>
 </body>
 </html>
