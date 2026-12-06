@@ -43,6 +43,7 @@
     .fb [hidden] { display:none !important; }
     .fb .anon { display:flex; align-items:center; gap:8px; color:var(--ink); }
     .fb .anon input { width:auto; margin:0; display:inline-block; }
+    .fb .anon input:disabled + span { opacity:.55; }
     .fb .status { font-size:.85rem; margin-top:10px; min-height:1.2em; color:#c0392b; }
     .login { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; max-width:380px; margin:24px auto; text-align:center; }
     .login p { margin:0 0 14px; }
@@ -70,7 +71,7 @@
     </label>
     <label>Message <textarea id="fbMsg" rows="5" maxlength="1000" placeholder="Tell me what you need…"></textarea></label>
   <!--  <label>How can I reach you? (optional) <input id="fbContact" maxlength="120" placeholder="Phone or email"></label> -->
-    <label class="anon" id="fbAnonRow" hidden><input type="checkbox" id="fbAnon"> Submit anonymously (your name won’t be sent)</label>
+    <label class="anon" id="fbAnonRow"><input type="checkbox" id="fbAnon"> <span>Submit anonymously (your name won’t be sent)<span id="fbAnonNote" hidden> — not available for schedule changes</span></span></label>
     <div class="row"><button class="primary" id="fbSend">Send</button><button id="fbCancel">Cancel</button></div>
     <div class="status" id="fbStatus"></div>
   </div>
@@ -212,12 +213,13 @@
     var fbBtn = document.getElementById('fbBtn'), fbPanel = document.getElementById('fbPanel');
     var fbStatus = document.getElementById('fbStatus'), fbSend = document.getElementById('fbSend');
 
-    // Anonymous is offered for everything except schedule changes (those need a name)
+    // Anonymous is available for everything except schedule changes (those need a name)
     function syncFb() {
-      var canAnon = !/schedule change/i.test(document.getElementById('fbType').value);
+      var isChange = /schedule change/i.test(document.getElementById('fbType').value);
       var box = document.getElementById('fbAnon');
-      document.getElementById('fbAnonRow').hidden = !canAnon;
-      if (!canAnon) box.checked = false;
+      box.disabled = isChange;                       // always visible, just unavailable for schedule changes
+      if (isChange) box.checked = false;
+      document.getElementById('fbAnonNote').hidden = !isChange;
       document.getElementById('fbNameRow').hidden = box.checked;
     }
     document.getElementById('fbType').addEventListener('change', syncFb);
