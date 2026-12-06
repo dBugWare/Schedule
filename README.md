@@ -14,16 +14,13 @@ This is a  website that lets my coworkers view the work schedule at any time. Th
 
 ### Features
 - [x] Full schedule table for the week, plus a per-person view (pick your name; the phone remembers it)
-- [ ] Today's day is highlighted automatically
 - [x] Multiple weeks with a week switcher (This week / Next week / Week 3)
 - [x] Weeks nobody has filled in show "That week hasn't been scheduled yet"
 - [x] Access code required to view
 - [x] Last saved copy shows instantly, then refreshes (also works offline)
 - [x] "Report a bug / Submit feedback" form that directs to my email
 - [x] Anonymous option for bugs, feedback and questions (not for schedule changes)
-- [ ] Banners/Reminders for special events
-- [ ] Message Board
-- [ ] 
+
 
 ---
 
@@ -188,5 +185,8 @@ DNS provider: `________` &nbsp; Subdomain: `________`
 - [ ] Per-employee PINs instead of one shared code (lets you revoke one person)
 - [ ] Pin shifts to fixed dates so nothing has to be moved each week
 - [ ] Shift Swapping
+- [ ] Banners/Reminders for special events
+- [ ] Message Board
+- [ ] Today's day is highlighted automatically
 
 ---
