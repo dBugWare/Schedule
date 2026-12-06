@@ -25,7 +25,7 @@
     --muted: #93a1a8;
     --today: #173a2c;
     --line:  #3a312a;
-    background-image: url("/Images/SBHolidayDark.jpg");
+    background-image: url("/Images/Trees.jpg");
   }
 }
 
@@ -49,10 +49,10 @@ body {
   background-color: var(--bg);
   background-image:
     linear-gradient(rgba(0, 0, 0, .35), rgba(0, 0, 0, .35))
-    url("/Images/SBHoliday.jpg");
+    url("/Images/Trees.jpg");
   background-size: cover;
   background-position: center;
-  background-repeat: no-repeat;
+  background-repeat: repeat;
   background-attachment: fixed;
 }
 
