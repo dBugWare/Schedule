@@ -40,6 +40,12 @@
     .fb button { flex:1; padding:12px; font-size:1rem; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
     .fb button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
     .fb button:disabled { opacity:.6; cursor:default; }
+    .weeks { display:flex; gap:8px; margin-bottom:14px; }
+    .weeks[hidden] { display:none; }
+    .weeks button { flex:1; padding:9px 6px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); font-size:.85rem; font-weight:600; line-height:1.3; cursor:pointer; }
+    .weeks button small { display:block; font-weight:400; font-size:.72rem; color:var(--muted); }
+    .weeks button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .weeks button.on small { color:#d7efe4; }
     .fb [hidden] { display:none !important; }
     .fb .anon { display:flex; align-items:center; gap:8px; color:var(--ink); }
     .fb .anon input { width:auto; margin:0; display:inline-block; }
@@ -54,6 +60,7 @@
 </head>
 <body>
   <h1 id="title">Work Schedule</h1>
+  <div class="weeks" id="weeks" hidden></div>
   <select id="who" hidden></select>
   <div id="out"><div class="msg">Loading schedule…</div></div>
   <div class="hint" id="hint"></div>
@@ -82,6 +89,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbxm4ikQ9hu3GZssleoxJa0EDf5K8vL1T7phhsX29gsGj5FlEGHsa207Y97Mwcmpp5i8/exec';
 
     var DATA = null, todayIdx = -1;
+    var WEEKS = [], wk = 0, wkPicked = false;   // all weeks, which one is showing, did the user choose one
 
     function ls(k, v) {
       try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {}
@@ -134,11 +142,49 @@
       var sel = document.getElementById('who');
       var idx = sel.value;
       ls('who', idx === '' ? '' : DATA.staff[+idx].name);
-      document.getElementById('out').innerHTML = idx === '' ? renderAll() : renderPerson(DATA.staff[+idx]);
+      var out = document.getElementById('out');
+      if (weekEmpty(DATA)) { out.innerHTML = '<div class="msg">That week hasn’t been scheduled yet. Check back soon.</div>'; return; }
+      out.innerHTML = idx === '' ? renderAll() : renderPerson(DATA.staff[+idx]);
     }
 
-    function start(d) {
-      DATA = d;
+    function weekEmpty(w) {   // nobody has a start or end time yet
+      return !w.staff.some(function (p) { return p.shifts.some(function (s) { return (s.start || '').trim() || (s.end || '').trim(); }); });
+    }
+    function labelDate(l) { var m = /\((\d{1,2})\/(\d{1,2})\)/.exec(l || ''); return m ? { m: +m[1], d: +m[2] } : null; }
+    function weekWithToday() {
+      var now = new Date();
+      for (var i = 0; i < WEEKS.length; i++) {
+        if (WEEKS[i].days.some(function (l) { var x = labelDate(l); return x && x.m === now.getMonth() + 1 && x.d === now.getDate(); })) return i;
+      }
+      return 0;
+    }
+    function renderWeekButtons() {
+      var box = document.getElementById('weeks');
+      if (WEEKS.length < 2) { box.hidden = true; return; }
+      var t = weekWithToday();
+      box.innerHTML = WEEKS.map(function (w, i) {
+        var a = labelDate(w.days[0]), b = labelDate(w.days[w.days.length - 1]);
+        var name = i === t ? 'This week' : i === t + 1 ? 'Next week' : 'Week ' + (i + 1);
+        return '<button data-i="' + i + '" class="' + (i === wk ? 'on' : '') + '">' + esc(name) +
+          '<small>' + (a && b ? a.m + '/' + a.d + ' – ' + b.m + '/' + b.d : '') + '</small></button>';
+      }).join('');
+      box.hidden = false;
+    }
+    document.getElementById('weeks').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      wk = +b.getAttribute('data-i'); wkPicked = true; applyWeek();
+    });
+
+    function start(d) {   // d = {weeks:[...]}; an older single-week response still works
+      WEEKS = d.weeks || [d];
+      if (!wkPicked) wk = weekWithToday();
+      if (wk >= WEEKS.length) wk = 0;
+      applyWeek();
+    }
+
+    function applyWeek() {
+      DATA = WEEKS[wk];
+      var d = DATA;
       document.getElementById('title').textContent = d.title || 'Work Schedule';
       var now = new Date();
       todayIdx = -1;
@@ -153,6 +199,7 @@
       var at = d.staff.findIndex(function (p) { return p.name === saved; });
       sel.value = at >= 0 ? String(at) : '';
       sel.hidden = false;
+      renderWeekButtons();
       document.getElementById('fbBtn').hidden = !document.getElementById('fbPanel').hidden;
       render();
     }
@@ -161,6 +208,7 @@
 
     function showLogin(msg) {
       document.getElementById('who').hidden = true;
+      document.getElementById('weeks').hidden = true;
       document.getElementById('fbBtn').hidden = true;
       document.getElementById('fbPanel').hidden = true;
       document.getElementById('hint').textContent = '';
