@@ -40,6 +40,9 @@
     .fb button { flex:1; padding:12px; font-size:1rem; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
     .fb button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
     .fb button:disabled { opacity:.6; cursor:default; }
+    .fb [hidden] { display:none !important; }
+    .fb .anon { display:flex; align-items:center; gap:8px; color:var(--ink); }
+    .fb .anon input { width:auto; margin:0; display:inline-block; }
     .fb .status { font-size:.85rem; margin-top:10px; min-height:1.2em; color:#c0392b; }
     .login { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; max-width:380px; margin:24px auto; text-align:center; }
     .login p { margin:0 0 14px; }
@@ -56,7 +59,7 @@
   <button class="fbbtn" id="fbBtn" hidden>Report a bug/Submit feedback</button>
   <div class="fb" id="fbPanel" hidden>
     <h2>Report a bug/Submit feedback</h2>
-    <label>Your name <select id="fbName"></select></label>
+    <label id="fbNameRow">Your name <select id="fbName"></select></label>
     <label>What is this about?
       <select id="fbType">
         <option>Schedule change request</option>
@@ -67,6 +70,7 @@
     </label>
     <label>Message <textarea id="fbMsg" rows="5" maxlength="1000" placeholder="Tell me what you need…"></textarea></label>
   <!--  <label>How can I reach you? (optional) <input id="fbContact" maxlength="120" placeholder="Phone or email"></label> -->
+    <label class="anon" id="fbAnonRow" hidden><input type="checkbox" id="fbAnon"> Submit anonymously (your name won’t be sent)</label>
     <div class="row"><button class="primary" id="fbSend">Send</button><button id="fbCancel">Cancel</button></div>
     <div class="status" id="fbStatus"></div>
   </div>
@@ -208,12 +212,24 @@
     var fbBtn = document.getElementById('fbBtn'), fbPanel = document.getElementById('fbPanel');
     var fbStatus = document.getElementById('fbStatus'), fbSend = document.getElementById('fbSend');
 
+    // Anonymous is offered for everything except schedule changes (those need a name)
+    function syncFb() {
+      var canAnon = !/schedule change/i.test(document.getElementById('fbType').value);
+      var box = document.getElementById('fbAnon');
+      document.getElementById('fbAnonRow').hidden = !canAnon;
+      if (!canAnon) box.checked = false;
+      document.getElementById('fbNameRow').hidden = box.checked;
+    }
+    document.getElementById('fbType').addEventListener('change', syncFb);
+    document.getElementById('fbAnon').addEventListener('change', syncFb);
+
     fbBtn.addEventListener('click', function () {
       var sel = document.getElementById('fbName');
       sel.innerHTML = '<option value="">Choose your name…</option>' +
         DATA.staff.map(function (p) { return '<option>' + esc(p.name) + '</option>'; }).join('');
       var saved = ls('who'); if (saved) sel.value = saved;
       fbStatus.textContent = '';
+      syncFb();
       fbPanel.hidden = false; fbBtn.hidden = true;
       document.getElementById('fbMsg').focus();
     });
@@ -223,23 +239,24 @@
     });
 
     fbSend.addEventListener('click', function () {
-      var name = document.getElementById('fbName').value;
+      var anon = document.getElementById('fbAnon').checked;
+      var name = anon ? '' : document.getElementById('fbName').value;
       var msg = document.getElementById('fbMsg').value.trim();
-      if (!name) { fbStatus.textContent = 'Please choose your name.'; return; }
+      if (!anon && !name) { fbStatus.textContent = 'Please choose your name.'; return; }
       if (!msg) { fbStatus.textContent = 'Please type a message.'; return; }
       fbSend.disabled = true; fbStatus.textContent = 'Sending…';
       fetch(API_URL, {   // no custom headers on purpose: keeps it a simple request Google accepts cross-site
         method: 'POST',
         body: JSON.stringify({
-          k: KEY, name: name, type: document.getElementById('fbType').value, message: msg,
-          contact: document.getElementById('fbContact').value, week: DATA.title,
-          ua: navigator.userAgent
+          k: KEY, anonymous: anon, name: name, type: document.getElementById('fbType').value, message: msg,
+          week: DATA.title, ua: anon ? '' : navigator.userAgent
         })
       })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (d.ok) {
             document.getElementById('fbMsg').value = '';
+            document.getElementById('fbAnon').checked = false;
             fbPanel.hidden = true; fbBtn.hidden = false;
             document.getElementById('hint').textContent = 'Message sent. Thanks!';
           } else if (d.error === 'busy') {
