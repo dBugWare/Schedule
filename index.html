@@ -9,7 +9,9 @@
 </head>
 <body>
   <h1 id="title">Work Schedule</h1>
-  <p id="title">THIS SITE IS MAINTAINED BY SCYLLA M, THIS IS NOT THE ABSOLUTE AND IS ONLY FOR CONVENIENCE</p>
+  <p id="title">THIS SITE IS MAINTAINED BY SCYLLA M, THIS IS NOT ABSOLUTE AND IS ONLY FOR CONVENIENCE</p>
+  <p id="title">I ONLY ENTER IN THE SCHEUDLE AS ITS PRINTED. ANY ADJUSTMENTS WILL NOT BE REFLECTED HERE,FOR NOW </p>
+  <p id="title">I am working on building a way for associates to edit the schedules</p>
   <div class="weeks" id="weeks" hidden></div>
   <select id="who" hidden></select>
   <div id="out"><div class="msg">Loading schedule…</div></div>
@@ -27,7 +29,6 @@
       </select>
     </label>
     <label>Message <textarea id="fbMsg" rows="5" maxlength="1000" placeholder="Tell me what you need…"></textarea></label>
-  <!--  <label>How can I reach you? (optional) <input id="fbContact" maxlength="120" placeholder="Phone or email"></label> -->
     <label class="anon" id="fbAnonRow"><input type="checkbox" id="fbAnon"> <span>Submit anonymously (your name won’t be sent)<span id="fbAnonNote" hidden> — not available for schedule changes</span></span></label>
     <div class="row"><button class="primary" id="fbSend">Send</button><button id="fbCancel">Cancel</button></div>
     <div class="status" id="fbStatus"></div>
@@ -47,7 +48,6 @@
     }
     function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
 
-    // Access key: pass it once as ?k=... in the link, it's remembered after that
     var params = new URLSearchParams(location.search);
     if (params.get('k')) { ls('k', params.get('k')); history.replaceState(null, '', location.pathname); }
     var KEY = ls('k') || '';
@@ -125,7 +125,7 @@
       wk = +b.getAttribute('data-i'); wkPicked = true; applyWeek();
     });
 
-    function start(d) {   // d = {weeks:[...]}; an older single-week response still works
+    function start(d) {   
       WEEKS = d.weeks || [d];
       if (!wkPicked) wk = weekWithToday();
       if (wk >= WEEKS.length) wk = 0;
@@ -180,7 +180,6 @@
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (d.error === 'unauthorized') {
-            // Wrong or changed code: forget it and the saved copy, then ask again
             KEY = ''; ls('k', ''); ls('cache', ''); cached = null;
             showLogin(userEntered ? 'That code didn’t work. Please try again.' : '');
             return;
@@ -200,18 +199,15 @@
         });
     }
 
-    // Show the last good copy instantly (only on devices that already entered the code), then refresh
     if (KEY) {
       try { cached = JSON.parse(ls('cache')); } catch (e) {}
       if (cached && cached.days) { start(cached); document.getElementById('hint').textContent = 'Checking for updates…'; }
     }
     load(false);
 
-    // ===== Request a change / report a problem =====
     var fbBtn = document.getElementById('fbBtn'), fbPanel = document.getElementById('fbPanel');
     var fbStatus = document.getElementById('fbStatus'), fbSend = document.getElementById('fbSend');
 
-    // Anonymous is available for everything except schedule changes (those need a name)
     function syncFb() {
       var isChange = /schedule change/i.test(document.getElementById('fbType').value);
       var box = document.getElementById('fbAnon');
